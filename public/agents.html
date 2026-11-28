@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Expert Agents | Platform Engine</title>
-  <meta name="description" content="Expert Agents from Platform Engine.">
+  <meta name="description" content="Autonomous specialist agents on a DGX Spark: they run on a schedule, act with receipts, and report what they cost.">
   <meta name="theme-color" content="#14181d">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2l12 7v14l-12 7L4 23V9z' fill='%235cc2f2'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -117,6 +117,29 @@
     .top { justify-content: flex-start; padding: .6rem .9rem 0; }
     @media (max-width: 520px) { .top { padding-left: .6rem; padding-right: .6rem; } }
     .wrap { padding-top: calc(clamp(1.5rem, 6vw, 5rem) - 1rem); }
+    /* The live strip and the agent rows (the figures come from the agents' own feeds; nothing here is typed in by hand) */
+    .strip { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); margin: 1.6rem 0 .6rem; }
+    .strip[hidden] { display: none; }
+    .stat { padding: 1.1rem 1rem 1rem 0; }
+    .stat + .stat { padding-left: 1.2rem; border-left: 1px solid var(--rule); }
+    .stat b { display: block; font-weight: 300; font-size: clamp(1.8rem, 4vw, 2.7rem); letter-spacing: -.03em; line-height: 1.05; }
+    .stat span { display: block; margin-top: .35rem; color: var(--muted); font-size: .82rem; }
+    .asof { margin: .2rem 0 2rem; color: var(--muted); font-size: .8rem; min-height: 1.3em; }
+    .dot { display: inline-block; width: .55rem; height: .55rem; border-radius: 50%; background: #76b900; margin-right: .45rem; box-shadow: 0 0 0 3px rgba(118,185,0,.18); }
+    .dot.idle { background: #8aa0b3; box-shadow: 0 0 0 3px rgba(138,160,179,.15); }
+    .dot.error { background: #ff8a80; box-shadow: 0 0 0 3px rgba(255,138,128,.18); }
+    .dot.paused, .dot.stale { background: #f0b429; box-shadow: 0 0 0 3px rgba(240,180,41,.18); }
+    .status { display: block; font-size: .78rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: .45rem; }
+    .meta { display: flex; flex-wrap: wrap; gap: .4rem 1.6rem; margin-top: .9rem; color: var(--muted); font-size: .86rem; }
+    .meta b { color: var(--ink); font-weight: 500; }
+    .meta .go { margin-left: auto; color: var(--glow); }
+    .agents li.soon .item { padding: 1.5rem 0; }
+    .agents li.soon .status { color: #8497a6; }
+    .agents li.soon .name { font-size: 1.25rem; color: var(--muted); }
+    .agents li.soon .desc { color: #8497a6; }
+    .note { max-width: 62ch; }
+    @media (max-width: 720px) { .strip { grid-template-columns: repeat(2, 1fr); } .stat:nth-child(3) { border-left: 0; padding-left: 0; } }
+
   </style>
 <!-- pe-bar:css-start -->
 <style>
@@ -190,22 +213,147 @@
   <div class="wrap">
     <main>
       <h1>Expert Agents</h1>
-      <p class="sub">Specialist AI agents that each do one job well. The first is on its way.</p>
+      <p class="sub">Autonomous specialist agents on a DGX Spark. They run on a schedule, decide what to do, act with receipts, and report what they cost.</p>
+      <div class="strip" id="strip" hidden></div>
+      <p class="asof" id="asof" role="status" aria-live="polite"></p>
       <ul class="agents">
         <!--
-          To publish an agent, add a block like this ABOVE the "No agents" item:
+          To publish an agent, add a block like this ABOVE the "Coming next" items, and remove that agent's "Coming next" item:
 
         <li>
-          <a href="https://NAME.platformengine.com">
+          <a href="https://NAME.platformengine.com/">
+            <span class="status">Live</span>
             <span class="name">Agent name</span>
             <span class="desc">One sentence on what it does.</span>
           </a>
         </li>
         -->
-        <li class="empty">No agents published yet.</li>
+        <li>
+          <a href="https://radar.platformengine.com/">
+            <span class="status" id="radar-status">Live</span>
+            <span class="name">Account Radar</span>
+            <span class="desc">Watches public signals on a list of companies every weekday morning. It remembers what it has seen and tells you only what changed.</span>
+            <span class="meta"><span id="radar-meta"></span><span class="go">Watch it work &rarr;</span></span>
+          </a>
+        </li>
+        <li class="soon">
+          <div class="item">
+            <span class="status">Coming next</span>
+            <span class="name">Routing &amp; Cost Auditor</span>
+            <span class="desc">Audits every routed request, replays a sample on the local model, and proposes how to route cheaper without losing quality.</span>
+          </div>
+        </li>
+        <li class="soon">
+          <div class="item">
+            <span class="status">Coming next</span>
+            <span class="name">Platform Steward</span>
+            <span class="desc">Checks every site on the platform hourly, diagnoses problems and fixes the safe ones, with receipts.</span>
+          </div>
+        </li>
+        <li class="soon">
+          <div class="item">
+            <span class="status">Coming next</span>
+            <span class="name">Catalog Keeper</span>
+            <span class="desc">Watches public AI pricing and proposes updates so the cost comparisons never go stale.</span>
+          </div>
+        </li>
       </ul>
-      <p class="note">Agents may be temporarily unavailable during maintenance.</p>
+      <p class="note">Runs on a DGX Spark at platformengine.com. Public information only. Agents may be temporarily unavailable during maintenance.</p>
+      <noscript><p class="note">The live figures above are read in your browser and need JavaScript.</p></noscript>
     </main>
   </div>
+<script>
+(function () {
+  "use strict";
+  var FEEDS = ["https://radar.platformengine.com/data.json"], REFRESH_MS = 10 * 60 * 1000, TICK_MS = 60 * 1000, STALE_H = 100, TIMEOUT_MS = 10000;
+  var feed = null, STOP = {};
+
+  // Every number below comes from an agent's own feed. Text from a feed is only ever placed with textContent: nothing in it is parsed as HTML.
+  function $(id) { return document.getElementById(id); }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined && text !== null) e.textContent = text; return e; }
+  function add(parent) { for (var i = 1; i < arguments.length; i++) { var c = arguments[i]; if (c === null || c === undefined || c === false) continue; parent.appendChild(typeof c === "string" ? document.createTextNode(c) : c); } return parent; }
+  function clear(e) { while (e.firstChild) e.removeChild(e.firstChild); return e; }
+  function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+  function num(v, d) { return typeof v === "number" && isFinite(v) ? v : d; }
+  function nn(v, d) { return typeof v === "number" && isFinite(v) && v >= 0 ? v : d; }        // a count or an amount: never negative, never a string
+  function arr(v, n) { return Array.isArray(v) ? v.slice(0, n || 100) : []; }
+  function obj(v) { return v && typeof v === "object" && !Array.isArray(v) ? v : {}; }
+  function ms(iso) { var t = Date.parse(iso); return isNaN(t) ? null : t; }
+  function dayOf(t) { return new Date(t).toISOString().slice(0, 10); }
+  var DT = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  function utc(iso) { var t = ms(iso); return t === null ? "" : DT.format(new Date(t)) + " UTC"; }
+  function ago(t) {
+    var s = Math.max(0, Math.round((Date.now() - t) / 1000));
+    if (s < 90) return "just now";
+    var m = Math.round(s / 60); if (m < 90) return m + " minutes ago";
+    var h = Math.round(m / 60); if (h < 48) return h + (h === 1 ? " hour ago" : " hours ago");
+    return Math.round(h / 24) + " days ago";
+  }
+  function agoNode(iso) { var t = ms(iso), n = el("span", "", t === null ? "" : ago(t)); if (t !== null) { n.setAttribute("data-ago", String(t)); n.title = utc(iso); } return n; }
+  function money(v) { if (v === 0) return "$0.00"; if (v > 0 && v < 0.01) return "<$0.01"; return "$" + (v >= 100 ? Math.round(v).toLocaleString("en-US") : v.toFixed(2)); }
+  function plural(n, one, many) { return n === 1 ? one : many; }
+
+  var STATES = { idle: ["Idle", "idle"], running: ["Running now", ""], error: ["Error", "error"], paused: ["Paused", "paused"] };
+
+  function stat(value, label) { return add(el("div", "stat"), el("b", "", value), el("span", "", label)); }
+  function renderStrip(f) {
+    var st = obj(f.status), e = obj(f.economics), h = arr(f.history, 60), gen = ms(f.generated_at), ref = gen !== null ? gen : Date.now();
+    var from = dayOf(ref - 6 * 86400000), to = dayOf(ref), wk = h.filter(function (d) { return d && typeof d.date === "string" && d.date >= from && d.date <= to; });
+    var runs = 0, tl = 0, th = 0;
+    wk.forEach(function (d) { runs += nn(d.runs, 0); tl += nn(d.tokens_local, 0); th += nn(d.tokens_hosted, 0); });
+    var onDuty = (st.state === "idle" || st.state === "running") && st.next_run ? 1 : 0;
+    var fr = nn(e.frontier_usd, null), co = nn(e.cost_usd, null), w = nn(e.window_days, 30) || 30;
+    var strip = clear($("strip"));
+    add(strip,
+      stat(String(onDuty), plural(onDuty, "agent on duty", "agents on duty")),
+      stat(h.length ? String(runs) : "\u2014", "runs this week"),
+      stat(tl + th > 0 ? Math.round(tl / (tl + th) * 100) + "%" : "\u2014", "of tokens served on the Spark"),
+      stat(fr !== null && co !== null ? money(Math.max(0, fr - co)) : "\u2014", "saved vs. frontier list price (last " + w + " days)"));
+    strip.hidden = false;
+    var asof = clear($("asof")), stale = gen !== null && Date.now() - gen > STALE_H * 3600 * 1000;
+    add(asof, el("span", "dot" + (stale ? " stale" : "")), stale ? "Last updated " : "Live from the agents' own run logs \u00b7 updated ", agoNode(f.generated_at), stale ? ": these figures may be out of date." : "");
+  }
+  function renderRadar(f) {
+    var st = obj(f.status), lr = f.last_run && typeof f.last_run === "object" ? f.last_run : null, m = obj(lr && lr.metrics), runs = num(st.runs_total, 0);
+    var s = has(STATES, st.state) ? STATES[st.state] : STATES.idle, status = clear($("radar-status"));
+    add(status, el("span", "dot " + s[1]), [s[0], st.next_run ? "Next run " + utc(st.next_run) : ""].filter(Boolean).join(" \u00b7 "));
+    var meta = clear($("radar-meta")), bits = [];
+    if (runs === 0 || !lr) bits.push(el("span", "", "No runs yet"));
+    else {
+      var sg = nn(m.signals, null), tr = nn(m.items_triaged, null), co = nn(m.cost_usd, null);
+      if (sg !== null) bits.push(add(el("span"), el("b", "", String(sg)), " " + plural(sg, "signal", "signals") + " at the latest run"));
+      if (tr !== null) bits.push(add(el("span"), el("b", "", String(Math.round(tr))), " items triaged on the Spark"));
+      if (co !== null) bits.push(add(el("span"), el("b", "", money(co)), " token fees at the latest run"));
+    }
+    bits.forEach(function (b, i) { if (i) meta.appendChild(document.createTextNode(" ")); meta.appendChild(b); });
+    meta.style.display = "contents";
+  }
+  function unavailable() {
+    $("strip").hidden = true; clear($("strip"));
+    var asof = clear($("asof")); add(asof, "Live figures are unavailable right now.");
+    var status = clear($("radar-status")); add(status, el("span", "dot idle"), "Status unavailable right now");
+    clear($("radar-meta"));
+  }
+  function part(name, fn) { try { return fn(); } catch (e) { if (window.console) console.error("agents page: could not show " + name + ": " + e); return null; } }
+  function render(f) { part("the strip", function () { renderStrip(f); }); part("the Account Radar row", function () { renderRadar(f); }); }
+  function valid(f) { return f && typeof f === "object" && f.schema === 1 && f.agent === "radar" && f.status && typeof f.status === "object"; }
+
+  // No fetch cache option (it would add request headers a cross-origin server might refuse): the server says no-cache, and the address changes every minute.
+  function load() {
+    var ctl = typeof AbortController === "function" ? new AbortController() : null, timer = ctl ? setTimeout(function () { ctl.abort(); }, TIMEOUT_MS) : null;
+    fetch(FEEDS[0] + "?v=" + Math.floor(Date.now() / 60000), { credentials: "omit", mode: "cors", signal: ctl ? ctl.signal : undefined }).then(function (r) {
+      if (!r.ok) { if (!feed) unavailable(); return STOP; }
+      return r.json();
+    }).then(function (f) {
+      if (f === STOP) return;
+      if (!valid(f)) { if (!feed) unavailable(); return; }
+      feed = f; render(f);
+    }).catch(function () { if (!feed) unavailable(); }).then(function () { if (timer) clearTimeout(timer); });
+  }
+  function tick() { var nodes = document.querySelectorAll("[data-ago]"); for (var i = 0; i < nodes.length; i++) nodes[i].textContent = ago(Number(nodes[i].getAttribute("data-ago"))); }
+  load(); setInterval(load, REFRESH_MS); setInterval(tick, TICK_MS);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) load(); });
+})();
+</script>
 </body>
 </html>
