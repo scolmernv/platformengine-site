@@ -170,7 +170,7 @@
 <!-- pe-bar:css-end -->
 </head>
 <body>
-<!-- pe-bar:start v=54fc3bfd site=none -->
+<!-- pe-bar:start v=558f4ca4 site=none -->
 <nav class="pe-bar" aria-label="Platform Engine">
   <a class="pe-brand" href="https://www.platformengine.com/">Platform Engine</a>
   <details class="pe-menu">
@@ -196,7 +196,9 @@
       <div class="pe-group">
         <h2>Expert Agents</h2>
         <ul>
-          <li><a href="https://www.platformengine.com/agents">Browse Expert Agents<span class="pe-about">Coming soon: specialist AI agents</span></a></li>
+          <li><a href="https://radar.platformengine.com/">Account Radar<span class="pe-about">Watches public signals on a list of companies</span></a></li>
+          <li><a href="https://auditor.platformengine.com/">Routing &amp; Cost Auditor<span class="pe-about">Audits routing and recommends cheaper routes</span></a></li>
+          <li><a href="https://www.platformengine.com/agents">Browse Expert Agents<span class="pe-about">Specialist AI agents that run on a schedule</span></a></li>
         </ul>
       </div>
     </div>
@@ -236,12 +238,13 @@
             <span class="meta"><span id="radar-meta"></span><span class="go">Watch it work &rarr;</span></span>
           </a>
         </li>
-        <li class="soon">
-          <div class="item">
-            <span class="status">Coming next</span>
+        <li>
+          <a href="https://auditor.platformengine.com/">
+            <span class="status" id="auditor-status">Live</span>
             <span class="name">Routing &amp; Cost Auditor</span>
-            <span class="desc">Audits every routed request, replays a sample on the local model, and proposes how to route cheaper without losing quality.</span>
-          </div>
+            <span class="desc">Every night it reads how requests were routed, replays public test questions on the local and the hosted model, and recommends how to route cheaper without losing quality. It recommends; it never changes anything.</span>
+            <span class="meta"><span id="auditor-meta"></span><span class="go">Watch it work &rarr;</span></span>
+          </a>
         </li>
         <li class="soon">
           <div class="item">
@@ -265,8 +268,9 @@
 <script>
 (function () {
   "use strict";
-  var FEEDS = ["https://radar.platformengine.com/data.json"], REFRESH_MS = 10 * 60 * 1000, TICK_MS = 60 * 1000, STALE_H = 100, TIMEOUT_MS = 10000;
-  var feed = null, STOP = {};
+  var URLS = { radar: "https://radar.platformengine.com/data.json", auditor: "https://auditor.platformengine.com/data.json" }, KEYS = ["radar", "auditor"];
+  var REFRESH_MS = 10 * 60 * 1000, TICK_MS = 60 * 1000, STALE_H = 100, TIMEOUT_MS = 10000;
+  var feeds = { radar: null, auditor: null }, tried = { radar: false, auditor: false }, STOP = {};
 
   // Every number below comes from an agent's own feed. Text from a feed is only ever placed with textContent: nothing in it is parsed as HTML.
   function $(id) { return document.getElementById(id); }
@@ -294,65 +298,98 @@
   function plural(n, one, many) { return n === 1 ? one : many; }
 
   var STATES = { idle: ["Idle", "idle"], running: ["Running now", ""], error: ["Error", "error"], paused: ["Paused", "paused"] };
+  var CLEAR_VERDICTS = { local_matches: 1, hosted_needed: 1, mixed: 1 };         // a kind with one of these has enough evidence to say something; "more_samples" does not
 
   function stat(value, label) { return add(el("div", "stat"), el("b", "", value), el("span", "", label)); }
-  function renderStrip(f) {
-    var st = obj(f.status), e = obj(f.economics), h = arr(f.history, 60), gen = ms(f.generated_at), ref = gen !== null ? gen : Date.now();
-    var from = dayOf(ref - 6 * 86400000), to = dayOf(ref), wk = h.filter(function (d) { return d && typeof d.date === "string" && d.date >= from && d.date <= to; });
-    var runs = 0, tl = 0, th = 0;
-    wk.forEach(function (d) { runs += nn(d.runs, 0); tl += nn(d.tokens_local, 0); th += nn(d.tokens_hosted, 0); });
-    var onDuty = (st.state === "idle" || st.state === "running") && st.next_run ? 1 : 0;
-    var fr = nn(e.frontier_usd, null), co = nn(e.cost_usd, null), w = nn(e.window_days, 30) || 30;
-    var strip = clear($("strip"));
+
+  // ---- the strip: from whichever feeds could be read. On duty and runs add up across agents; the token share and the saving are the Radar's own and say so.
+  function renderStrip() {
+    var ks = KEYS.filter(function (k) { return feeds[k]; }), strip = clear($("strip")), asof = clear($("asof"));
+    if (!ks.length) { strip.hidden = true; add(asof, "Live figures are unavailable right now."); return; }
+    var onDuty = 0, runs = 0, anyHistory = false, newest = null;
+    ks.forEach(function (k) {
+      var f = feeds[k], st = obj(f.status), h = arr(f.history, 60), gen = ms(f.generated_at), ref = gen !== null ? gen : Date.now();
+      if (gen !== null && (newest === null || gen > newest)) newest = gen;
+      if ((st.state === "idle" || st.state === "running") && st.next_run) onDuty += 1;
+      if (h.length) anyHistory = true;
+      var from = dayOf(ref - 6 * 86400000), to = dayOf(ref);
+      h.forEach(function (d) { if (d && typeof d.date === "string" && d.date >= from && d.date <= to) runs += nn(d.runs, 0); });
+    });
+    var tl = 0, th = 0, fr = null, co = null, w = 30, r = feeds.radar;
+    if (r) {
+      var e = obj(r.economics), gen = ms(r.generated_at), ref = gen !== null ? gen : Date.now(), from = dayOf(ref - 6 * 86400000), to = dayOf(ref);
+      arr(r.history, 60).forEach(function (d) { if (d && typeof d.date === "string" && d.date >= from && d.date <= to) { tl += nn(d.tokens_local, 0); th += nn(d.tokens_hosted, 0); } });
+      fr = nn(e.frontier_usd, null); co = nn(e.cost_usd, null); w = nn(e.window_days, 30) || 30;
+    }
     add(strip,
       stat(String(onDuty), plural(onDuty, "agent on duty", "agents on duty")),
-      stat(h.length ? String(runs) : "\u2014", "runs this week"),
-      stat(tl + th > 0 ? Math.round(tl / (tl + th) * 100) + "%" : "\u2014", "of tokens served on the Spark"),
-      stat(fr !== null && co !== null ? money(Math.max(0, fr - co)) : "\u2014", "saved vs. frontier list price (last " + w + " days)"));
+      stat(anyHistory ? String(runs) : "\u2014", "runs this week"),
+      stat(tl + th > 0 ? Math.round(tl / (tl + th) * 100) + "%" : "\u2014", "of the Radar's tokens served on the Spark"),
+      stat(fr !== null && co !== null ? money(Math.max(0, fr - co)) : "\u2014", "saved vs. frontier list price (Radar, last " + w + " days)"));
     strip.hidden = false;
-    var asof = clear($("asof")), stale = gen !== null && Date.now() - gen > STALE_H * 3600 * 1000;
-    add(asof, el("span", "dot" + (stale ? " stale" : "")), stale ? "Last updated " : "Live from the agents' own run logs \u00b7 updated ", agoNode(f.generated_at), stale ? ": these figures may be out of date." : "");
+    var stale = newest !== null && Date.now() - newest > STALE_H * 3600 * 1000;
+    add(asof, el("span", "dot" + (stale ? " stale" : "")), stale ? "Last updated " : "Live from the agents' own run logs \u00b7 updated ", newest !== null ? agoNode(new Date(newest).toISOString()) : null, stale ? ": these figures may be out of date." : "");
   }
-  function renderRadar(f) {
+
+  // ---- the rows
+  function lastBit(label, iso) { return ms(iso) === null ? null : add(el("span"), label + " ", agoNode(iso)); }
+  function fill(meta, bits) { clear(meta); bits.filter(Boolean).forEach(function (b, i) { if (i) meta.appendChild(document.createTextNode(" ")); meta.appendChild(b); }); meta.style.display = "contents"; }
+  function renderRadar() {
+    var f = feeds.radar; if (!f) { rowUnavailable("radar"); return; }
     var st = obj(f.status), lr = f.last_run && typeof f.last_run === "object" ? f.last_run : null, m = obj(lr && lr.metrics), runs = num(st.runs_total, 0);
     var s = has(STATES, st.state) ? STATES[st.state] : STATES.idle, status = clear($("radar-status"));
     add(status, el("span", "dot " + s[1]), [s[0], st.next_run ? "Next run " + utc(st.next_run) : ""].filter(Boolean).join(" \u00b7 "));
-    var meta = clear($("radar-meta")), bits = [];
+    var bits = [];
     if (runs === 0 || !lr) bits.push(el("span", "", "No runs yet"));
     else {
       var sg = nn(m.signals, null), tr = nn(m.items_triaged, null), co = nn(m.cost_usd, null);
       if (sg !== null) bits.push(add(el("span"), el("b", "", String(sg)), " " + plural(sg, "signal", "signals") + " at the latest run"));
       if (tr !== null) bits.push(add(el("span"), el("b", "", String(Math.round(tr))), " items triaged on the Spark"));
       if (co !== null) bits.push(add(el("span"), el("b", "", money(co)), " token fees at the latest run"));
+      bits.push(lastBit("Last run", st.last_run || (lr && lr.started)));
     }
-    bits.forEach(function (b, i) { if (i) meta.appendChild(document.createTextNode(" ")); meta.appendChild(b); });
-    meta.style.display = "contents";
+    fill($("radar-meta"), bits);
   }
-  function unavailable() {
-    $("strip").hidden = true; clear($("strip"));
-    var asof = clear($("asof")); add(asof, "Live figures are unavailable right now.");
-    var status = clear($("radar-status")); add(status, el("span", "dot idle"), "Status unavailable right now");
-    clear($("radar-meta"));
+  function renderAuditor() {
+    var f = feeds.auditor; if (!f) { rowUnavailable("auditor"); return; }
+    var st = obj(f.status), lr = f.last_run && typeof f.last_run === "object" ? f.last_run : null, runs = nn(st.runs_total, 0);
+    var s = has(STATES, st.state) ? STATES[st.state] : STATES.idle, status = clear($("auditor-status"));
+    add(status, el("span", "dot " + s[1]), [s[0], st.next_run ? "Next audit " + utc(st.next_run) : "No schedule switched on"].join(" \u00b7 "));
+    var bits = [];
+    if (runs === 0 || !lr) bits.push(el("span", "", "No audits yet"));
+    else {
+      var props = arr(f.proposals, 12).filter(function (p) { return p && p.state === "proposed"; }).length;
+      var kinds = arr(obj(f.replay).kinds, 8), enough = kinds.filter(function (k) { return k && typeof k.verdict === "string" && has(CLEAR_VERDICTS, k.verdict); }).length;
+      bits.push(add(el("span"), el("b", "", String(props)), " " + plural(props, "proposal", "proposals") + " standing"));
+      if (kinds.length) bits.push(add(el("span"), el("b", "", String(enough)), " of " + kinds.length + " kinds with enough evidence"));
+      bits.push(lastBit("Last audit", st.last_run || (lr && lr.started)));
+    }
+    fill($("auditor-meta"), bits);
+  }
+  function rowUnavailable(key) {
+    var status = clear($(key + "-status")); add(status, el("span", "dot idle"), "Status unavailable right now"); clear($(key + "-meta"));
   }
   function part(name, fn) { try { return fn(); } catch (e) { if (window.console) console.error("agents page: could not show " + name + ": " + e); return null; } }
-  function render(f) { part("the strip", function () { renderStrip(f); }); part("the Account Radar row", function () { renderRadar(f); }); }
-  function valid(f) { return f && typeof f === "object" && f.schema === 1 && f.agent === "radar" && f.status && typeof f.status === "object"; }
+  function draw(key) {
+    part(key === "radar" ? "the Account Radar row" : "the Routing & Cost Auditor row", key === "radar" ? renderRadar : renderAuditor);
+    if (tried.radar && tried.auditor) part("the strip", renderStrip);        // the strip waits until both feeds have been tried once, so it does not jump
+  }
+  function valid(f, key) { return f && typeof f === "object" && f.schema === 1 && f.agent === key && f.status && typeof f.status === "object"; }
 
   // No fetch cache option (it would add request headers a cross-origin server might refuse): the server says no-cache, and the address changes every minute.
-  function load() {
+  // Each feed is read on its own: one being down, slow or wrong never hides the other, and a failed refresh leaves what is on screen alone.
+  function load(key) {
     var ctl = typeof AbortController === "function" ? new AbortController() : null, timer = ctl ? setTimeout(function () { ctl.abort(); }, TIMEOUT_MS) : null;
-    fetch(FEEDS[0] + "?v=" + Math.floor(Date.now() / 60000), { credentials: "omit", mode: "cors", signal: ctl ? ctl.signal : undefined }).then(function (r) {
-      if (!r.ok) { if (!feed) unavailable(); return STOP; }
-      return r.json();
+    fetch(URLS[key] + "?v=" + Math.floor(Date.now() / 60000), { credentials: "omit", mode: "cors", signal: ctl ? ctl.signal : undefined }).then(function (r) {
+      return r.ok ? r.json() : STOP;
     }).then(function (f) {
-      if (f === STOP) return;
-      if (!valid(f)) { if (!feed) unavailable(); return; }
-      feed = f; render(f);
-    }).catch(function () { if (!feed) unavailable(); }).then(function () { if (timer) clearTimeout(timer); });
+      if (f !== STOP && valid(f, key)) feeds[key] = f;
+    }).catch(function () { /* unreadable: keep what there is */ }).then(function () { if (timer) clearTimeout(timer); tried[key] = true; draw(key); });
   }
+  function loadAll() { KEYS.forEach(load); }
   function tick() { var nodes = document.querySelectorAll("[data-ago]"); for (var i = 0; i < nodes.length; i++) nodes[i].textContent = ago(Number(nodes[i].getAttribute("data-ago"))); }
-  load(); setInterval(load, REFRESH_MS); setInterval(tick, TICK_MS);
-  document.addEventListener("visibilitychange", function () { if (!document.hidden) load(); });
+  loadAll(); setInterval(loadAll, REFRESH_MS); setInterval(tick, TICK_MS);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) loadAll(); });
 })();
 </script>
 </body>
