@@ -246,12 +246,13 @@
             <span class="meta"><span id="auditor-meta"></span><span class="go">Watch it work &rarr;</span></span>
           </a>
         </li>
-        <li class="soon">
-          <div class="item">
-            <span class="status">Coming next</span>
+        <li>
+          <a href="https://steward.platformengine.com/">
+            <span class="status" id="steward-status">Live</span>
             <span class="name">Platform Steward</span>
-            <span class="desc">Checks every site on the platform hourly, diagnoses problems and fixes the safe ones, with receipts.</span>
-          </div>
+            <span class="desc">Every hour it checks every site on the platform, diagnoses problems with fixed rules, and tells its owner when something changes. When its owner has switched that on, it also restarts a short list of services that have stopped, and checks they came back.</span>
+            <span class="meta"><span id="steward-meta"></span><span class="go">Watch it work &rarr;</span></span>
+          </a>
         </li>
         <li class="soon">
           <div class="item">
@@ -268,9 +269,9 @@
 <script>
 (function () {
   "use strict";
-  var URLS = { radar: "https://radar.platformengine.com/data.json", auditor: "https://auditor.platformengine.com/data.json" }, KEYS = ["radar", "auditor"];
-  var REFRESH_MS = 10 * 60 * 1000, TICK_MS = 60 * 1000, STALE_H = 100, TIMEOUT_MS = 10000;
-  var feeds = { radar: null, auditor: null }, tried = { radar: false, auditor: false }, STOP = {};
+  var URLS = { radar: "https://radar.platformengine.com/data.json", auditor: "https://auditor.platformengine.com/data.json", steward: "https://steward.platformengine.com/data.json" }, KEYS = ["radar", "auditor", "steward"];
+  var REFRESH_MS = 10 * 60 * 1000, TICK_MS = 60 * 1000, STALE_H = 100, STALE_STEWARD_H = 3, TIMEOUT_MS = 10000;
+  var feeds = { radar: null, auditor: null, steward: null }, tried = { radar: false, auditor: false, steward: false }, STOP = {};
 
   // Every number below comes from an agent's own feed. Text from a feed is only ever placed with textContent: nothing in it is parsed as HTML.
   function $(id) { return document.getElementById(id); }
@@ -298,6 +299,7 @@
   function plural(n, one, many) { return n === 1 ? one : many; }
 
   var STATES = { idle: ["Idle", "idle"], running: ["Running now", ""], error: ["Error", "error"], paused: ["Paused", "paused"] };
+  var MODES = { observe: "Watching only", act: "Can restart a short list", unknown: "Container state not checked" };
   var CLEAR_VERDICTS = { local_matches: 1, hosted_needed: 1, mixed: 1 };         // a kind with one of these has enough evidence to say something; "more_samples" does not
 
   function stat(value, label) { return add(el("div", "stat"), el("b", "", value), el("span", "", label)); }
@@ -366,13 +368,32 @@
     }
     fill($("auditor-meta"), bits);
   }
+  function renderSteward() {
+    var f = feeds.steward; if (!f) { rowUnavailable("steward"); return; }
+    var st = obj(f.status), sm = obj(f.summary), runs = nn(st.runs_total, 0), last = ms(st.last_run);
+    var s = has(STATES, st.state) ? STATES[st.state] : STATES.idle, status = clear($("steward-status"));
+    var stale = last !== null && Date.now() - last > STALE_STEWARD_H * 3600 * 1000;          // it checks every hour: three hours of silence is worth saying
+    if (stale) add(status, el("span", "dot stale"), "Not checking \u00b7 last check ", agoNode(st.last_run));
+    else add(status, el("span", "dot " + s[1]), [s[0], st.next_run ? "Next check " + utc(st.next_run) : "No schedule switched on"].join(" \u00b7 "));
+    var bits = [];
+    if (runs === 0) bits.push(el("span", "", "No checks yet"));
+    else {
+      var total = nn(sm.sites_total, null), up = nn(sm.up, null), down = nn(sm.down, 0), deg = nn(sm.degraded, 0);
+      if (total !== null && up !== null) bits.push(add(el("span"), el("b", "", String(up)), " of " + total + " sites up"));
+      if (down) bits.push(add(el("span"), el("b", "", String(down)), " down"));
+      if (deg) bits.push(add(el("span"), el("b", "", String(deg)), " degraded"));
+      bits.push(el("span", "", has(MODES, st.mode) ? MODES[st.mode] : MODES.unknown));
+      bits.push(lastBit("Last check", st.last_run));
+    }
+    fill($("steward-meta"), bits);
+  }
   function rowUnavailable(key) {
     var status = clear($(key + "-status")); add(status, el("span", "dot idle"), "Status unavailable right now"); clear($(key + "-meta"));
   }
   function part(name, fn) { try { return fn(); } catch (e) { if (window.console) console.error("agents page: could not show " + name + ": " + e); return null; } }
   function draw(key) {
-    part(key === "radar" ? "the Account Radar row" : "the Routing & Cost Auditor row", key === "radar" ? renderRadar : renderAuditor);
-    if (tried.radar && tried.auditor) part("the strip", renderStrip);        // the strip waits until both feeds have been tried once, so it does not jump
+    part({ radar: "the Account Radar row", auditor: "the Routing & Cost Auditor row", steward: "the Platform Steward row" }[key], { radar: renderRadar, auditor: renderAuditor, steward: renderSteward }[key]);
+    if (tried.radar && tried.auditor && tried.steward) part("the strip", renderStrip);        // the strip waits until all the feeds have been tried once, so it does not jump
   }
   function valid(f, key) { return f && typeof f === "object" && f.schema === 1 && f.agent === key && f.status && typeof f.status === "object"; }
 
